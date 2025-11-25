@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CineMatch AI</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+<style>
+body { font-family: 'Outfit', sans-serif; background-color: #050505; color: #e5e5e5; }
+.bg-mesh {
+background-color: #050505;
+background-image:
+radial-gradient(at 0% 0%, hsla(253,16%,7%,1) 0, transparent 50%),
+radial-gradient(at 50% 0%, hsla(225,39%,30%,1) 0, transparent 50%),
+radial-gradient(at 100% 0%, hsla(339,49%,30%,1) 0, transparent 50%);
+}
+
+.glass-panel {
+background: rgba(20, 20, 20, 0.7);
+backdrop-filter: blur(20px);
+border: 1px solid rgba(255, 255, 255, 0.08);
+box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+}
+
+.card-hover { transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+.card-hover:hover { transform: translateY(-8px) scale(1.02); box-shadow: 0 20px 40px -10px rgba(139, 92, 246, 0.2); z-index: 10; border-color: rgba(139, 92, 246, 0.3); }
+
+.ai-pulse { width: 8px; height: 8px; background: #a855f7; border-radius: 50%; animation: aiPulse 1.5s infinite ease-in-out; }
+.ai-pulse:nth-child(2) { animation-delay: 0.2s; }
+.ai-pulse:nth-child(3) { animation-delay: 0.4s; }
+@keyframes aiPulse { 0%, 100% { transform: scale(0.8); opacity: 0.5; } 50% { transform: scale(1.5); opacity: 1; } }
+
+@keyframes fadeInUp { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+.animate-card { animation: fadeInUp 0.6s ease forwards; opacity: 0; }
+
+/* Toast Notification */
+#toast {
+visibility: hidden; min-width: 250px; margin-left: -125px; background-color: #333; color: #fff; text-align: center; border-radius: 8px; padding: 16px; position: fixed; z-index: 100; left: 50%; bottom: 30px; font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.1); opacity: 0; transition: opacity 0.5s, bottom 0.5s;
+}
+#toast.show { visibility: visible; opacity: 1; bottom: 50px; }
+</style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 md:p-8 relative overflow-x-hidden bg-mesh">
+
+<main class="w-full max-w-6xl z-10 flex flex-col gap-8">
+<!-- Header -->
+<div class="text-center mt-6 md:mt-12">
+<!-- BADGE ATUALIZADA -->
+<div class="inline-flex items-center gap-2 mb-4 px-4 py-1.5 rounded-full bg-purple-900/30 border border-purple-500/30 text-purple-300 text-[10px] font-bold uppercase tracking-[0.2em] animate-pulse">
+<i class="fa-solid fa-sparkles"></i> Powered by Cine AI
+</div>
+<h1 class="text-5xl md:text-7xl font-black text-white mb-4 tracking-tight leading-none">
+CineMatch <span class="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-500">AI</span>
+</h1>
+<p class="text-gray-400 text-lg max-w-2xl mx-auto leading-relaxed">
+Curadoria de cinema com Inteligência Artificial de ponta.
+</p>
+</div>
+
+<!-- Input Area -->
+<div class="w-full max-w-3xl mx-auto relative group z-20">
+<div class="absolute -inset-1 bg-gradient-to-r from-purple-600 to-pink-600 rounded-2xl blur opacity-20 group-hover:opacity-50 transition duration-500"></div>
+<div class="relative bg-[#0a0a0a] rounded-xl p-1.5 shadow-2xl border border-gray-800">
+<div class="relative">
+<textarea
+id="userPrompt"
+rows="3"
+placeholder="Ex: Eu quero um filme sci-fi filosófico tipo Interestelar, mas com um final mais sombrio..."
+class="w-full bg-[#111] text-white text-lg p-4 rounded-lg focus:outline-none placeholder-gray-600 resize-none border border-transparent focus:border-purple-500/30 transition-colors"
+onkeydown="if(event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); runGeminiSearch(); }"
+></textarea>
+<!-- Ícone de Engrenagem -->
+<button id="configBtn" onclick="toggleConfig()" class="absolute bottom-3 right-3 text-gray-600 hover:text-purple-400 transition-colors p-2" title="Configurar API Key">
+<i class="fa-solid fa-gear text-lg"></i>
+</button>
+</div>
+
+<button onclick="runGeminiSearch()" class="w-full mt-1 bg-white hover:bg-gray-100 text-black font-black py-3 rounded-lg transition-all flex items-center justify-center gap-3 transform active:scale-[0.99]">
+<span id="btnText">GERAR RECOMENDAÇÕES</span>
+<div id="loader" class="hidden flex gap-2 py-1"><div class="ai-pulse"></div><div class="ai-pulse"></div><div class="ai-pulse"></div></div>
+</button>
+</div>
+</div>
+
+<!-- Config Modal -->
+<div id="configPanel" class="hidden fixed inset-0 bg-black/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
+<div class="glass-panel w-full max-w-lg p-8 rounded-3xl border border-purple-500/30 shadow-2xl transform transition-all scale-100">
+<div class="flex justify-between items-center mb-6">
+<h3 class="text-2xl font-bold text-white">Configuração da Chave</h3>
+<button onclick="toggleConfig()" class="text-gray-400 hover:text-white"><i class="fa-solid fa-times text-xl"></i></button>
+</div>
+<div class="space-y-4">
+<div>
+<label class="text-xs text-purple-400 font-bold uppercase tracking-wider ml-1">Sua API Key</label>
+<div class="relative mt-1">
+<input type="password" id="apiKeyInput" class="w-full bg-black/60 border border-gray-600 rounded-xl p-4 text-white focus:border-purple-500 focus:ring-1 focus:ring-purple-500 outline-none transition-all" placeholder="Cole aqui (Começa com Alza...)">
+<button onclick="toggleVisibility()" class="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white"><i class="fa-solid fa-eye"></i></button>
+</div>
+</div>
+
+<div class="flex gap-3 pt-2">
+<a href="https://aistudio.google.com/app/apikey" target="_blank" class="flex-1 bg-[#222] hover:bg-[#333] text-gray-300 font-bold py-3 rounded-xl transition text-center flex items-center justify-center gap-2 border border-gray-700">
+Criar Chave Grátis <i class="fa-solid fa-external-link-alt text-xs"></i>
+</a>
+<button onclick="saveKey()" class="flex-1 bg-purple-600 hover:bg-purple-500 text-white font-bold py-3 rounded-xl transition shadow-lg shadow-purple-900/30">
+Salvar no Navegador
+</button>
+</div>
+</div>
+</div>
+</div>
+
+<!-- Status -->
+<div id="statusMsg" class="text-center text-sm text-purple-300 hidden max-w-xl mx-auto bg-purple-900/20 py-2 px-4 rounded-full border border-purple-500/20 animate-pulse"></div>
+
+<!-- Results -->
+<div id="resultsArea" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 hidden pb-10"></div>
+
+<!-- Load More -->
+<div id="loadMoreBtn" class="hidden text-center pb-16">
+<button onclick="showMore()" class="bg-[#111] hover:bg-[#222] text-gray-300 hover:text-white border border-gray-700 hover:border-gray-500 px-8 py-3 rounded-full transition-all font-bold shadow-xl flex items-center gap-2 mx-auto">
+Carregar +5 Filmes <i class="fa-solid fa-arrow-down"></i>
+</button>
+</div>
+
+<!-- Toast -->
+<div id="toast">Chave salva com sucesso!</div>
+
+</main>
+
+<script>
+// =====================================================
+// SUA CHAVE CONFIGURADA:
+const MINHA_CHAVE_SECRETA = "AIzaSyBK3j7Q60EsRgZ3m52wIVN1xpCaIUJvCE8"
+// MODELO (Gemini 2.5 Flash Preview)
+const GEMINI_MODEL = "gemini-2.5-flash-preview-09-2025"
+// =====================================================
+
+const OMDB_KEYS = ["b6003d8a", "8ea39115", "a74626b4", "9528d25d"];
+let currentOmdbKey = 0;
+let GEMINI_KEY = MINHA_CHAVE_SECRETA || localStorage.getItem('gemini_key') || '';
+let globalMoviesList = [];
+let currentIndex = 0;
+
+const ui = {
+prompt: document.getElementById('userPrompt'),
+grid: document.getElementById('resultsArea'),
+loader: document.getElementById('loader'),
+btnText: document.getElementById('btnText'),
+status: document.getElementById('statusMsg'),
+config: document.getElementById('configPanel'),
+keyInput: document.getElementById('apiKeyInput'),
+loadMore: document.getElementById('loadMoreBtn'),
+configBtn: document.getElementById('configBtn'),
+toast: document.getElementById('toast')
+};
+
+// Init
+if (!MINHA_CHAVE_SECRETA) {
+ui.configBtn.classList.remove('hidden');
+if (GEMINI_KEY) ui.keyInput.value = GEMINI_KEY;
+} else {
+ui.configBtn.style.display = 'none';
+}
+
+function toggleConfig() { ui.config.classList.toggle('hidden'); }
+function toggleVisibility() {
+const input = ui.keyInput;
+input.type = input.type === 'password' ? 'text' : 'password';
+}
+
+function showToast(message) {
+ui.toast.textContent = message;
+ui.toast.className = "show"
+setTimeout(() => { ui.toast.className = ui.toast.className.replace("show", ""); }, 3000);
+}
+
+function saveKey() {
+const key = ui.keyInput.value.trim();
+if (key) {
+GEMINI_KEY = key;
+localStorage.setItem('gemini_key', key);
+toggleConfig();
+showToast("Chave salva! Pode usar.");
+} else {
+showToast("Por favor, cole uma chave válida.");
+}
+}
+
+async function runGeminiSearch() {
+const prompt = ui.prompt.value.trim();
+if (!prompt) return;
+
+if (!GEMINI_KEY) {
+toggleConfig();
+return;
+}
+
+setLoading(true);
+ui.grid.innerHTML = '';
+ui.grid.classList.add('hidden');
+ui.loadMore.classList.add('hidden');
+ui.status.classList.remove('hidden', 'text-red-300', 'bg-red-900/20');
+ui.status.classList.add('text-purple-300', 'bg-purple-900/20');
+ui.status.innerHTML = `<i class="fa-solid fa-bolt mr-2"></i> A IA está analisando seu pedido...`;
+
+try {
+const movies = await fetchGeminiSuggestions(prompt);
+if (!movies || movies.length === 0) throw new Error("A IA não retornou sugestões válidas.");
+
+globalMoviesList = movies;
+currentIndex = 0;
+
+ui.status.innerHTML = `<i class="fa-solid fa-check mr-2"></i> Encontrei ${movies.length} filmes incríveis.`;
+
+await loadNextBatch();
+
+ui.status.classList.add('hidden');
+
+} catch (error) {
+console.error(error);
+let msg = error.message;
+if (msg.includes("404") || msg.includes("not found")) msg = "Modelo Gemini 2.5 indisponível no momento. Tente mais tarde."
+ui.status.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-2"></i> Erro: ${msg}`;
+ui.status.classList.remove('text-purple-300', 'bg-purple-900/20');
+ui.status.classList.add('text-red-300', 'bg-red-900/20');
+setLoading(false);
+}
+}
+
+async function fetchGeminiSuggestions(userPrompt) {
+const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_KEY}`;
+const systemPrompt = `
+You are an elite film curator. User request: "${userPrompt}".
+TASK: Suggest exactly 15 movies matching the description.
+RULES:
+1. IMDb rating MUST be >= 7.0.
+2. Output JSON Array of strings ONLY: ["Title", "Title"].
+3. Use original English titles.
+4. Do not use markdown.
+`;
+
+const response = await fetch(url, {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ contents: [{ parts: [{ text: systemPrompt }] }] })
+});
+
+const data = await response.json();
+if (data.error) throw new Error(data.error.message);
+let text = data.candidates[0].content.parts[0].text;
+text = text.replace(/```json|```/g, '').trim();
+const start = text.indexOf('[');
+const end = text.lastIndexOf(']');
+if (start !== -1 && end !== -1) {
+text = text.substring(start, end + 1);
+}
+return JSON.parse(text);
+}
+
+async function loadNextBatch() {
+const batchSize = 5;
+const nextTitles = globalMoviesList.slice(currentIndex, currentIndex + batchSize);
+if (nextTitles.length === 0) {
+ui.loadMore.classList.add('hidden');
+return;
+}
+
+const enrichedMovies = await Promise.all(
+nextTitles.map(title => fetchOMDbData(title))
+);
+
+renderCards(enrichedMovies);
+currentIndex += batchSize;
+setLoading(false);
+
+if (currentIndex < globalMoviesList.length) {
+ui.loadMore.classList.remove('hidden');
+} else {
+ui.loadMore.classList.add('hidden');
+}
+}
+
+window.showMore = async function() {
+const btn = ui.loadMore.querySelector('button');
+const oldText = btn.innerHTML;
+btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Carregando...';
+btn.disabled = true;
+await loadNextBatch();
+btn.innerHTML = oldText;
+btn.disabled = false;
+}
+
+async function fetchOMDbData(title) {
+let attempts = 0;
+while (attempts < OMDB_KEYS.length) {
+const key = OMDB_KEYS[currentOmdbKey];
+try {
+const res = await fetch(`https://www.omdbapi.com/?t=${encodeURIComponent(title)}&apikey=${key}`);
+const data = await res.json();
+if (data.Response === "False" && data.Error && data.Error.includes("Limit")) {
+currentOmdbKey = (currentOmdbKey + 1) % OMDB_KEYS.length;
+attempts++;
+continue;
+}
+if (data.Response === "True") return data;
+const cleanTitle = title.replace(/\(\d{4}\)/, '').trim();
+if(cleanTitle !== title) {
+const res2 = await fetch(`https://www.omdbapi.com/?t=${encodeURIComponent(cleanTitle)}&apikey=${key}`);
+const data2 = await res2.json();
+if(data2.Response === "True") return data2;
+}
+
+return { Title: title, Poster: "N/A", imdbRating: "N/A", Year: "", Plot: "Detalhes indisponíveis." };
+
+} catch (e) {
+currentOmdbKey = (currentOmdbKey + 1) % OMDB_KEYS.length;
+attempts++;
+}
+}
+return { Title: title, Poster: "N/A", imdbRating: "N/A", Year: "", Plot: "Erro de conexão." };
+}
+
+function renderCards(movies) {
+ui.grid.classList.remove('hidden');
+
+movies.forEach((movie, index) => {
+const hasPoster = movie.Poster && movie.Poster !== "N/A"
+const posterUrl = hasPoster ? movie.Poster : "https://via.placeholder.com/300x450/1f2937/6b7280?text=Sem+Imagem"
+const rating = movie.imdbRating;
+
+let ratingClass = "text-gray-400"
+if (rating !== "N/A") {
+const val = parseFloat(rating);
+if (val >= 8.0) ratingClass = "text-green-400"
+else if (val >= 7.0) ratingClass = "text-yellow-400"
+else ratingClass = "text-red-400"
+}
+
+const card = document.createElement('div');
+card.className = "glass-panel rounded-xl overflow-hidden card-hover flex flex-col relative group animate-card border border-white/5"
+card.style.animationDelay = `${index * 100}ms`;
+
+card.innerHTML = `
+<div class="relative aspect-[2/3] overflow-hidden bg-black">
+<img src="${posterUrl}" class="w-full h-full object-cover transition duration-700 group-hover:scale-110 opacity-90 group-hover:opacity-100">
+<div class="absolute inset-0 bg-gradient-to-t from-[#141414] via-transparent to-transparent opacity-80"></div>
+<div class="absolute top-2 right-2 bg-black/70 backdrop-blur-md px-2 py-1 rounded-lg border border-white/10 flex items-center gap-1 shadow-lg">
+<i class="fa-brands fa-imdb text-yellow-500 text-lg"></i>
+<span class="font-bold text-sm ${ratingClass}">${rating}</span>
+</div>
+</div>
+<div class="p-4 flex flex-col flex-1 relative">
+<h3 class="text-white font-bold text-lg leading-tight mb-1 line-clamp-2" title="${movie.Title}">${movie.Title}</h3>
+<p class="text-gray-500 text-xs mb-3 font-mono tracking-wide">
+${movie.Year} • ${movie.Genre ? movie.Genre.split(',')[0] : 'Filme'}
+</p>
+<p class="text-gray-400 text-xs line-clamp-3 mb-4 flex-1 leading-relaxed">
+${movie.Plot || "Sinopse indisponível."}
+</p>
+<a href="https://www.imdb.com/title/${movie.imdbID || ''}" target="_blank" class="mt-auto w-full py-2.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 text-gray-300 hover:text-white text-xs font-bold text-center transition-all uppercase tracking-wider flex items-center justify-center gap-2">
+Ver Detalhes <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+</a>
+</div>
+`;
+ui.grid.appendChild(card);
+});
+}
+
+function setLoading(state) {
+if (state) {
+ui.loader.classList.remove('hidden');
+ui.btnText.classList.add('hidden');
+ui.prompt.disabled = true;
+} else {
+ui.loader.classList.add('hidden');
+ui.btnText.classList.remove('hidden');
+ui.prompt.disabled = false;
+ui.prompt.focus();
+}
+}
+</script>
+</body>
+</html>
